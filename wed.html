@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MC Mod Hub — Đăng Mod Free</title>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; }
+    .wrap { max-width: 900px; margin: 24px auto; padding: 0 16px; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+    input, select, textarea, button {
+      border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; padding: 9px 12px; font-size: 14px;
+    }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    textarea { width: 100%; min-height: 70px; margin-top: 10px; box-sizing: border-box; }
+    .btn { background: #22c55e; color: #052e16; font-weight: 700; border: none; cursor: pointer; margin-top: 10px; }
+    .mod-head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .tag { background: #334155; padding: 3px 8px; border-radius: 999px; font-size: 12px; }
+    .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+    .vote-btn { cursor: pointer; }
+    .active { border-color: #38bdf8; background: #0c4a6e; }
+    .stars span { cursor: pointer; font-size: 20px; color: #64748b; }
+    .stars span.on { color: #facc15; }
+    @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Minecraft Mod Hub (Không cần đăng nhập)</h1>
+
+    <div class="card">
+      <h3>Đăng mod mới</h3>
+      <div class="grid">
+        <input id="name" placeholder="Tên mod (vd: Sodium Lite)" />
+        <input id="ver" placeholder="Phiên bản MC (vd: 1.21.4)" />
+        <select id="loader">
+          <option value="Fabric">Fabric</option>
+          <option value="Forge">Forge</option>
+          <option value="NeoForge">NeoForge</option>
+          <option value="Quilt">Quilt</option>
+        </select>
+        <input id="url" placeholder="Link tải (.jar / GitHub / Drive)" />
+      </div>
+      <textarea id="desc" placeholder="Mô tả ngắn về mod..."></textarea>
+      <button class="btn" onclick="addMod()">Đăng mod ngay</button>
+    </div>
+
+    <div id="list"></div>
+  </div>
+
+  <script>
+    const KEY_MODS = 'mc_mods_v1';
+    const KEY_VOTES = 'mc_votes_v1';
+
+    const seed = [
+      { id: '1', name: 'FPS Boost Pack', ver: '1.21.x', loader: 'Fabric', url: '#', desc: 'Tối ưu chunk và ánh sáng cho máy yếu.', likes: 12, dislikes: 1, ratings: [5, 5, 4] }
+    ];
+
+    function getMods() {
+      const raw = localStorage.getItem(KEY_MODS);
+      if (!raw) { localStorage.setItem(KEY_MODS, JSON.stringify(seed)); return seed; }
+      return JSON.parse(raw);
+    }
+    function getVotes() { return JSON.parse(localStorage.getItem(KEY_VOTES) || '{}'); }
+
+    function addMod() {
+      const name = document.getElementById('name').value.trim();
+      const ver = document.getElementById('ver').value.trim() || '1.21.x';
+      const loader = document.getElementById('loader').value;
+      const url = document.getElementById('url').value.trim() || '#';
+      const desc = document.getElementById('desc').value.trim() || 'Chưa có mô tả.';
+      if (!name) return alert('Nhập tên mod trước!');
+
+      const mods = getMods();
+      mods.unshift({ id: String(Date.now()), name, ver, loader, url, desc, likes: 0, dislikes: 0, ratings: [] });
+      localStorage.setItem(KEY_MODS, JSON.stringify(mods));
+      ['name', 'ver', 'url', 'desc'].forEach(id => document.getElementById(id).value = '');
+      render();
+    }
+
+    function vote(id, type) {
+      const mods = getMods();
+      const votes = getVotes();
+      const m = mods.find(x => x.id === id);
+      if (!m) return;
+
+      const prev = votes[id];
+      if (prev === 'like') m.likes = Math.max(0, m.likes - 1);
+      if (prev === 'dislike') m.dislikes = Math.max(0, m.dislikes - 1);
+
+      if (prev === type) {
+        delete votes[id];
+      } else {
+        votes[id] = type;
+        if (type === 'like') m.likes++;
+        if (type === 'dislike') m.dislikes++;
+      }
+      localStorage.setItem(KEY_MODS, JSON.stringify(mods));
+      localStorage.setItem(KEY_VOTES, JSON.stringify(votes));
+      render();
+    }
+
+    function rate(id, stars) {
+      const mods = getMods();
+      const votes = getVotes();
+      const m = mods.find(x => x.id === id);
+      if (!m) return;
+      votes[id + '_star'] = stars;
+      m.ratings.push(stars);
+      localStorage.setItem(KEY_MODS, JSON.stringify(mods));
+      localStorage.setItem(KEY_VOTES, JSON.stringify(votes));
+      render();
+    }
+
+    function avgStar(arr) {
+      if (!arr.length) return '0.0';
+      return (arr.reduce((a, b) => a + b, 0) / arr.length).toFixed(1);
+    }
+
+    function render() {
+      const mods = getMods();
+      const votes = getVotes();
+      const el = document.getElementById('list');
+      el.innerHTML = mods.map(m => {
+        const myVote = votes[m.id];
+        const myStar = votes[m.id + '_star'] || 0;
+        const starsHtml = [1,2,3,4,5].map(n =>
+          `<span class="${n <= myStar ? 'on' : ''}" onclick="rate('${m.id}', ${n})">★</span>`
+        ).join('');
+        return `
+          <div class="card">
+            <div class="mod-head">
+              <div>
+                <strong>${m.name}</strong>
+                <span class="tag">${m.loader}</span>
+                <span class="tag">MC ${m.ver}</span>
+              </div>
+              <a href="${m.url}" target="_blank" rel="noopener" style="color:#38bdf8">Tải mod</a>
+            </div>
+            <p style="color:#cbd5e1">${m.desc}</p>
+            <div class="actions">
+              <button class="vote-btn ${myVote==='like'?'active':''}" onclick="vote('${m.id}','like')">👍 Thích (${m.likes})</button>
+              <button class="vote-btn ${myVote==='dislike'?'active':''}" onclick="vote('${m.id}','dislike')">👎 Không thích (${m.dislikes})</button>
+              <div class="stars">${starsHtml}</div>
+              <span>⭐ ${avgStar(m.ratings)} / 5 (${m.ratings.length} lượt)</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+    render();
+  </script>
+</body>
+</html>
